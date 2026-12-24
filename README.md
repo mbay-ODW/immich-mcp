@@ -121,6 +121,7 @@ docker run -e IMMICH_BASE_URL="https://photos.example.com" \
 | `OAUTH_ISSUER` | No | - | Base URL of your Authelia (or other OIDC provider) instance, e.g. `https://authelia.example.com` |
 | `OIDC_INTROSPECTION_URL` | No | - | RFC 7662 token introspection endpoint, e.g. `https://authelia.example.com/api/oidc/introspection` |
 | `OIDC_CLIENT_ID` | No | - | OIDC client ID registered with your provider for this server |
+| `OIDC_ALLOWED_CLIENT_IDS` | No | `OIDC_CLIENT_ID` | Comma separated client IDs whose tokens are accepted |
 | `OIDC_CLIENT_SECRET` | No | - | OIDC client secret, used as Basic auth against the introspection endpoint |
 
 In `gateway` mode, `immich_tools_enable` emits the MCP `notifications/tools/list_changed` notification so clients can refresh the normal `tools/list` inventory after enabling a category or tool.
@@ -129,7 +130,9 @@ In `gateway` mode, `immich_tools_enable` emits the MCP `notifications/tools/list
 
 This fork adds an OAuth2 bearer-token gate on top of upstream `barryw/ImmichMCP`, which ships with **no authentication** on its HTTP endpoint. When `OAUTH_ISSUER`, `OIDC_INTROSPECTION_URL`, `OIDC_CLIENT_ID` and `OIDC_CLIENT_SECRET` are all set, every request to `/mcp` and `/upload/*` must carry `Authorization: Bearer <token>`, validated via RFC 7662 introspection against the configured provider. `/health` and `/.well-known/oauth-protected-resource` / `/.well-known/oauth-authorization-server` (RFC 9728 / RFC 8414 discovery documents) stay public so OAuth-capable clients like Claude/Cowork can bootstrap the authorization flow.
 
-Leave all four variables unset to run without auth (e.g. local `--stdio` use, or a trusted private network).
+Only tokens issued to an allowed client are accepted: the introspection response's `client_id` must be `OIDC_CLIENT_ID`, or one of the IDs in `OIDC_ALLOWED_CLIENT_IDS` (comma separated), which replaces that default. If your MCP client signs in with a different OAuth client than the one used for introspection, list it there. Responses without `client_id`, non-access tokens and refresh tokens or authorization codes are rejected.
+
+If the introspection URL, client ID or client secret is missing, the HTTP server still starts but rejects every request except `/health` and `/.well-known`. Only the local `--stdio` mode runs without authentication.
 
 ## Claude Desktop Configuration
 

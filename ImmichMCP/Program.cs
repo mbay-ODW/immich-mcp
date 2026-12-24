@@ -264,6 +264,9 @@ void ConfigureServices(IServiceCollection services, IConfiguration configuration
         options.ClientSecret = Environment.GetEnvironmentVariable("OIDC_CLIENT_SECRET")
                                 ?? configuration.GetValue<string>("Oidc:ClientSecret") ?? string.Empty;
 
+        options.AllowedClientIds = Environment.GetEnvironmentVariable("OIDC_ALLOWED_CLIENT_IDS")
+                                    ?? configuration.GetValue<string>("Oidc:AllowedClientIds") ?? string.Empty;
+
         options.Issuer = Environment.GetEnvironmentVariable("OAUTH_ISSUER")
                           ?? configuration.GetValue<string>("Oidc:Issuer") ?? string.Empty;
 

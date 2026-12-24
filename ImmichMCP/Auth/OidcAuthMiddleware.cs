@@ -51,7 +51,7 @@ public class OidcAuthMiddleware
 
         if (!active)
         {
-            _logger.LogWarning("[auth] {Method} {Path} - deny: token not active", context.Request.Method, path);
+            _logger.LogWarning("[auth] {Method} {Path} - deny: token rejected", context.Request.Method, path);
             await WriteUnauthorizedAsync(context, includeWwwAuthenticate: true);
             return;
         }

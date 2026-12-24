@@ -1,3 +1,4 @@
+using System.Net;
 using System.Net.Http.Headers;
 using System.Text;
 using System.Text.Json;
@@ -11,6 +12,9 @@ namespace ImmichMCP.Auth;
 /// </summary>
 public class AutheliaIntrospectionClient
 {
+    // Refresh tokens and authorization codes are never access tokens; they are not even sent to the issuer.
+    private static readonly string[] NonAccessTokenPrefixes = { "authelia_rt_", "authelia_ac_" };
+
     private readonly HttpClient _http;
     private readonly OidcOptions _options;
     private readonly ILogger<AutheliaIntrospectionClient> _logger;
@@ -30,17 +34,27 @@ public class AutheliaIntrospectionClient
             return false;
         }
 
+        if (NonAccessTokenPrefixes.Any(prefix => token.StartsWith(prefix, StringComparison.Ordinal)))
+        {
+            _logger.LogInformation("[auth] deny: not an access token (refresh token or authorization code)");
+            return false;
+        }
+
         try
         {
             using var request = new HttpRequestMessage(HttpMethod.Post, _options.IntrospectionUrl)
             {
-                Content = new FormUrlEncodedContent(new Dictionary<string, string> { ["token"] = token })
+                Content = new FormUrlEncodedContent(new Dictionary<string, string>
+                {
+                    ["token"] = token,
+                    ["token_type_hint"] = "access_token"
+                })
             };
             var basicAuth = Convert.ToBase64String(Encoding.ASCII.GetBytes($"{_options.ClientId}:{_options.ClientSecret}"));
             request.Headers.Authorization = new AuthenticationHeaderValue("Basic", basicAuth);
 
             using var response = await _http.SendAsync(request, cancellationToken);
-            if (!response.IsSuccessStatusCode)
+            if (response.StatusCode != HttpStatusCode.OK)
             {
                 _logger.LogWarning("[auth] introspection returned HTTP {Status}", (int)response.StatusCode);
                 return false;
@@ -48,19 +62,53 @@ public class AutheliaIntrospectionClient
 
             await using var stream = await response.Content.ReadAsStreamAsync(cancellationToken);
             using var doc = await JsonDocument.ParseAsync(stream, cancellationToken: cancellationToken);
-            var active = doc.RootElement.TryGetProperty("active", out var activeProp) && activeProp.ValueKind == JsonValueKind.True;
+            var denial = FindDenialReason(doc.RootElement);
 
-            if (!active)
+            if (denial != null)
             {
-                _logger.LogInformation("[auth] introspection: token not active");
+                _logger.LogInformation("[auth] introspection: {Reason}", denial);
             }
 
-            return active;
+            return denial == null;
         }
         catch (Exception ex)
         {
             _logger.LogError(ex, "[auth] introspection request failed");
             return false;
         }
+    }
+
+    /// <summary>
+    /// Returns why the introspection response must be denied, or null if the token is accepted.
+    /// <c>active</c> only says the issuer knows the token; <c>client_id</c> binds it to this server.
+    /// </summary>
+    private string? FindDenialReason(JsonElement root)
+    {
+        if (root.ValueKind != JsonValueKind.Object)
+        {
+            return "malformed response";
+        }
+
+        if (!root.TryGetProperty("active", out var active) || active.ValueKind != JsonValueKind.True)
+        {
+            return "token not active";
+        }
+
+        if (root.TryGetProperty("token_use", out var tokenUse) && tokenUse.ValueKind != JsonValueKind.Null
+            && !(tokenUse.ValueKind == JsonValueKind.String && tokenUse.GetString() is "access_token" or "access"))
+        {
+            return "not an access token";
+        }
+
+        var clientId = root.TryGetProperty("client_id", out var clientIdProp) && clientIdProp.ValueKind == JsonValueKind.String
+            ? clientIdProp.GetString()
+            : null;
+
+        if (string.IsNullOrEmpty(clientId))
+        {
+            return "no client_id in response";
+        }
+
+        return _options.GetAllowedClientIds().Contains(clientId) ? null : $"foreign client '{clientId}'";
     }
 }
