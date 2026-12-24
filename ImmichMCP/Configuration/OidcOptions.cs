@@ -21,6 +21,29 @@ public class OidcOptions
     public string ClientSecret { get; set; } = string.Empty;
 
     /// <summary>
+    /// Comma separated client IDs whose tokens are accepted. Empty means: only <see cref="ClientId"/>.
+    /// </summary>
+    public string AllowedClientIds { get; set; } = string.Empty;
+
+    /// <summary>
+    /// The client IDs whose tokens are accepted: <see cref="AllowedClientIds"/> if it names at least one,
+    /// otherwise <see cref="ClientId"/>.
+    /// </summary>
+    public IReadOnlySet<string> GetAllowedClientIds()
+    {
+        var ids = new HashSet<string>(
+            AllowedClientIds.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries),
+            StringComparer.Ordinal);
+
+        if (ids.Count == 0 && !string.IsNullOrWhiteSpace(ClientId))
+        {
+            ids.Add(ClientId.Trim());
+        }
+
+        return ids;
+    }
+
+    /// <summary>
     /// Authelia issuer base URL (e.g., https://authelia.example.com), used for OAuth discovery.
     /// </summary>
     public string Issuer { get; set; } = string.Empty;

@@ -99,12 +99,28 @@ public class OidcAuthMiddlewareTests
     {
         var (middleware, handler, nextWasCalled) = CreateMiddleware();
         handler.When(HttpMethod.Post, "*/introspection")
-            .Respond("application/json", """{"active": true}""");
+            .Respond("application/json", """{"active": true, "client_id": "immich-mcp"}""");
         var context = CreateContext("/mcp", "Bearer valid-token");
 
         await middleware.InvokeAsync(context);
 
         nextWasCalled().Should().BeTrue();
         context.Response.StatusCode.Should().Be(StatusCodes.Status200OK);
+    }
+
+    [Theory]
+    [InlineData("/mcp")]
+    [InlineData("/upload/some-session")]
+    public async Task InvokeAsync_ForeignClientToken_Returns401(string path)
+    {
+        var (middleware, handler, nextWasCalled) = CreateMiddleware();
+        handler.When(HttpMethod.Post, "*/introspection")
+            .Respond("application/json", """{"active": true, "client_id": "other-app"}""");
+        var context = CreateContext(path, "Bearer foreign-token");
+
+        await middleware.InvokeAsync(context);
+
+        nextWasCalled().Should().BeFalse();
+        context.Response.StatusCode.Should().Be(StatusCodes.Status401Unauthorized);
     }
 }

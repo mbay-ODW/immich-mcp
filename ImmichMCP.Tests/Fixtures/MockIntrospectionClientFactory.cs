@@ -13,7 +13,8 @@ public static class MockIntrospectionClientFactory
         string clientId = "immich-mcp",
         string clientSecret = "test-secret",
         string issuer = "https://authelia.example.com",
-        string publicUrl = "https://immich-mcp.example.com")
+        string publicUrl = "https://immich-mcp.example.com",
+        string allowedClientIds = "")
     {
         var mockHandler = new MockHttpMessageHandler();
         var httpClient = mockHandler.ToHttpClient();
@@ -24,7 +25,8 @@ public static class MockIntrospectionClientFactory
             ClientId = clientId,
             ClientSecret = clientSecret,
             Issuer = issuer,
-            PublicUrl = publicUrl
+            PublicUrl = publicUrl,
+            AllowedClientIds = allowedClientIds
         });
 
         var logger = new LoggerFactory().CreateLogger<AutheliaIntrospectionClient>();
